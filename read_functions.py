@@ -46,7 +46,7 @@ def plot_errorbar(x_vals,value_dict,model_names, colors = None, filename = None,
     ax.set_xlabel(xlabel)
     ax.set_ylabel(ylabel)
     ax.set_title(title)
-    ax.grid('dotted', alpha=0.2)
+    ax.grid('dotted')
     if legend_outside:
         lgd = ax.legend(loc='center left', bbox_to_anchor=(1, 0.5))
     else:
@@ -409,3 +409,31 @@ def rescale_adata(adata, dataframe_file="../data/edited/"+'Perturb-CITE-Seq-Co-c
     adata.obs = adata.obs.join(resize_factors, how='left')
     count_mat,_ = matrix_undo_log(adata.X, denormalize=True,return_factor = True)
     adata.X = np.log1p([row / s_f for row,s_f in zip(count_mat,adata.obs['resize_factor_b'])])
+
+
+def binarize_at_thresholds(W: np.ndarray) -> list[tuple[float, np.ndarray]]:
+    """
+    Binarize a weighted matrix at every unique threshold where the binary
+    matrix changes (i.e. at each unique non-zero absolute weight value).
+    """
+    abs_W = np.abs(W)
+
+    # Unique thresholds: every distinct non-zero weight value
+    thresholds = np.unique(abs_W[abs_W > 0])
+
+    results = []
+    for t in thresholds:
+        B = (abs_W >= t).astype(np.uint8)
+        results.append((t, B))
+
+    return results
+
+def weighted_f_score(gt_mat, w_adj, beta):
+    """calculate max F-beta score for given weighted adj-matrix and GT-matrix"""
+    binary_matrices = binarize_at_thresholds(w_adj)
+    precisions = [scpi.eval.precision(gt_mat, adj) for (t,adj) in binary_matrices]
+    recalls =    [scpi.eval.recall(gt_mat, adj)    for (t,adj) in binary_matrices]
+
+    f_scores = [f_score(precision,recall,beta) for precision,recall in zip(precisions,recalls)]
+    return np.max(f_scores)
+
